@@ -506,7 +506,11 @@ fuso de São Paulo, e não o instante. `ate=2026-03-31` inclui o cadastro das
 ### Relatório: indicadores gerais
 
 `GET /api/equipe/relatorio/indicadores/` devolve os totais dos cartões do
-Relatório. Não tem parâmetros: são os números da rede inteira.
+Relatório. Aceita os mesmos parâmetros da distribuição (`de`, `ate`,
+`situacao`), com as mesmas regras: só AAAA-MM-DD, pela data do cadastro, e
+valor inválido responde `400` dizendo qual parâmetro. Sem parâmetros, os
+números são da rede inteira. Com `situacao`, `por_situacao` continua com as
+três situações, e as que ficaram fora do recorte vêm com `total: 0`.
 
 ```json
 {
