@@ -2,7 +2,9 @@
 
 `GET /api/equipe/relatorio/indicadores/` devolve os totais dos cartões do
 Relatório: coletivos cadastrados, coletivos por situação, aptos x não aptos e
-membros. Só números, sem filtro: é a rede inteira.
+membros. Só números. Sem parâmetros é a rede inteira; com `de`, `ate` e
+`situacao`, é o mesmo recorte da distribuição, para cartões e gráficos
+contarem a mesma rede.
 
 "Apto" é o coletivo com ao menos 3 pessoas cadastradas, calculado a cada
 consulta. É a única parte calculável da regra do PRD Técnico 4.1; o caráter
@@ -13,6 +15,8 @@ pessoas (apto), um com 2 (não apto), um sem ninguém e um inativo e encerrado,
 que conta como qualquer outro.
 """
 import json
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -25,6 +29,7 @@ from rede.relatorio import MINIMO_DE_PESSOAS_PARA_APTIDAO
 pytestmark = pytest.mark.django_db
 
 URL = "/api/equipe/relatorio/indicadores/"
+FUSO = ZoneInfo("America/Sao_Paulo")
 CHAVES = {"total_coletivos", "por_situacao", "aptidao", "total_membros"}
 
 
@@ -199,6 +204,87 @@ def test_resposta_so_tem_numeros_e_nenhum_nome(equipe, rede):
     for nome in [*Pessoa.objects.values_list("nome", flat=True),
                  *Coletivo.objects.values_list("nome", flat=True)]:
         assert nome not in texto
+
+
+# --- Filtros ---------------------------------------------------------------------
+
+
+def cadastrado_em(coletivo, ano, mes, dia):
+    """Põe `criado_em` no dia do cenário.
+
+    `criado_em` é `auto_now_add`: só o `update` do queryset, que não passa
+    pelo `save`, consegue trocar a data.
+    """
+    Coletivo.objects.filter(pk=coletivo.pk).update(
+        criado_em=datetime(ano, mes, dia, 12, tzinfo=FUSO),
+    )
+
+
+@pytest.fixture
+def rede_no_tempo():
+    """Três coletivos em meses diferentes, com aptidão e membros distintos."""
+    cadastrado_em(coletivo_com("Padaria do Morro", 3), 2026, 1, 15)
+    cadastrado_em(coletivo_com("Horta Viva", 5, situacao="em_transicao"), 2026, 3, 10)
+    cadastrado_em(coletivo_com("Feira da Praça", 1), 2026, 4, 2)
+
+
+def test_de_e_ate_recortam_os_totais_a_aptidao_e_os_membros(equipe, rede_no_tempo):
+    """Só a Horta Viva foi cadastrada em março: 1 coletivo, apto, 5 pessoas."""
+    dados = equipe.get(URL, {"de": "2026-03-01", "ate": "2026-03-31"}).json()
+
+    assert dados["total_coletivos"] == 1
+    assert dados["aptidao"] == {"minimo_de_pessoas": 3, "aptos": 1, "nao_aptos": 0}
+    assert dados["total_membros"] == 5
+
+
+def test_de_sozinho_recorta_a_partir_do_dia(equipe, rede_no_tempo):
+    dados = equipe.get(URL, {"de": "2026-03-10"}).json()
+
+    assert dados["total_coletivos"] == 2
+    assert dados["aptidao"]["aptos"] == 1
+    assert dados["total_membros"] == 6
+
+
+def test_situacao_zera_as_outras_e_mantem_as_tres(equipe, rede):
+    por_situacao = equipe.get(URL, {"situacao": "regular"}).json()["por_situacao"]
+
+    assert [(linha["slug"], linha["total"]) for linha in por_situacao] == [
+        ("regular", 3), ("em_transicao", 0), ("encerrado", 0),
+    ]
+
+
+def test_situacao_recorta_a_aptidao_e_os_membros(equipe, rede):
+    """Regulares: Padaria (3, apta), Recém-Chegado (0) e Feira (1)."""
+    dados = equipe.get(URL, {"situacao": "regular"}).json()
+
+    assert dados["total_coletivos"] == 3
+    assert dados["aptidao"] == {"minimo_de_pessoas": 3, "aptos": 1, "nao_aptos": 2}
+    assert dados["total_membros"] == 4
+
+
+def test_recorte_vazio_vem_zerado_com_as_tres_situacoes(equipe, rede_no_tempo):
+    dados = equipe.get(URL, {"de": "2027-01-01"}).json()
+
+    assert dados["total_coletivos"] == 0
+    assert dados["total_membros"] == 0
+    assert [linha["total"] for linha in dados["por_situacao"]] == [0, 0, 0]
+
+
+@pytest.mark.parametrize(
+    ("parametro", "valor"),
+    [
+        ("de", "15/03/2026"),
+        ("ate", "2026-02-30"),
+        ("situacao", "ativo"),
+        ("situacao", "Regular"),
+    ],
+    ids=["data-brasileira", "dia-que-nao-existe", "situacao-inexistente", "maiuscula"],
+)
+def test_parametro_invalido_responde_400_dizendo_qual(equipe, rede, parametro, valor):
+    resposta = equipe.get(URL, {parametro: valor})
+
+    assert resposta.status_code == 400
+    assert list(resposta.json()) == [parametro]
 
 
 # --- Desempenho --------------------------------------------------------------------

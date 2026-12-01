@@ -64,8 +64,13 @@ class IndicadoresGeraisView(VisaoDaEquipe):
 
     Total de coletivos, total por situação, aptos x não aptos (calculado das
     pessoas cadastradas) e total de membros. Só contagens (ver
-    `rede/relatorio.py`). Sem filtros: são os números da rede inteira.
+    `rede/relatorio.py`). Aceita os mesmos filtros da distribuição (`de`, `ate`
+    e `situacao`), para os cartões e os gráficos contarem o mesmo recorte. Sem
+    parâmetros, são os números da rede inteira. Parâmetro inválido responde 400.
     """
 
     def get(self, request):
-        return Response(indicadores_gerais(Coletivo.objects.all()))
+        filtro = FiltroDoRelatorio(request.query_params, queryset=Coletivo.objects.all())
+        if not filtro.is_valid():
+            raise translate_validation(filtro.errors)
+        return Response(indicadores_gerais(filtro.qs))
