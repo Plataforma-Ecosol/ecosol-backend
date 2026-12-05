@@ -328,13 +328,6 @@ UNFOLD = {
                 ],
             },
             {
-                # Conteúdo do site que não é cadastro da rede nem agenda.
-                "title": "Site",
-                "items": [
-                    _item("Saiba mais", "info", "rede", "secaosaibamais"),
-                ],
-            },
-            {
                 "title": "Acesso",
                 "items": [
                     _item("Usuários", "manage_accounts", "rede", "usuario"),
