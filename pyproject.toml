@@ -17,4 +17,11 @@ addopts = "-q"
 # O WhiteNoise avisa quando o STATIC_ROOT ainda não existe, e a suíte roda
 # antes do `collectstatic` (no CI e no container). O aviso sairia uma vez por
 # cliente de teste e enterraria os avisos que importam.
-filterwarnings = ["ignore:No directory at:UserWarning"]
+#
+# Aviso de remoção do Django 6.0 vira erro: cada um é código que quebra na
+# atualização do Django. Foi assim que os campos de URL do Admin passaram
+# despercebidos por meses (dívida técnica paga com o UrlComHttpsMixin).
+filterwarnings = [
+    "ignore:No directory at:UserWarning",
+    "error::django.utils.deprecation.RemovedInDjango60Warning",
+]

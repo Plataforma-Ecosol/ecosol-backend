@@ -16,7 +16,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import Group
-from django.db.models import Count
+from django.db.models import Count, URLField
 from django.urls import reverse
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
@@ -38,6 +38,24 @@ from rede.models import (
 # Título da aba, nome e logo no topo do menu vêm de `UNFOLD` no settings.py. Só
 # o título da página inicial fica aqui: o Unfold não tem chave própria para ele.
 admin.site.index_title = "Administração"
+
+
+# --- Campos de URL -----------------------------------------------------------
+class UrlComHttpsMixin:
+    """Endereço digitado sem esquema vira https, como no Django 6.0.
+
+    No Django 5.2, o campo de URL de um formulário sem `assume_scheme` assume
+    http e avisa (RemovedInDjango60Warning) a cada formulário aberto: o
+    "coletivo.org.br" digitado no Admin era salvo como "http://coletivo.org.br".
+    A configuração de transição (FORMS_URLFIELD_ASSUME_HTTPS) também está
+    depreciada, então o esquema vai direto no campo. Os widgets do Unfold não
+    mudam: este método só acrescenta o argumento antes do resto da cadeia.
+    """
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if isinstance(db_field, URLField):
+            kwargs.setdefault("assume_scheme", "https")
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
 
 
 # --- Usuários (equipe do Centro Público) -----------------------------------
@@ -147,7 +165,7 @@ class ColetivoSlugAnteriorInline(TabularInline):
 
 # --- Coletivos --------------------------------------------------------------
 @admin.register(Coletivo)
-class ColetivoAdmin(ModelAdmin):
+class ColetivoAdmin(UrlComHttpsMixin, ModelAdmin):
     """Cadastro dos coletivos — o nó central da rede.
 
     É aqui que se operam as chaves de visibilidade pública. O serializer
@@ -286,7 +304,7 @@ class ColetivoAdmin(ModelAdmin):
 
 # --- Pessoas ----------------------------------------------------------------
 @admin.register(Pessoa)
-class PessoaAdmin(ModelAdmin):
+class PessoaAdmin(UrlComHttpsMixin, ModelAdmin):
     """Cadastro das pessoas que compõem os coletivos.
 
     Nenhum dado de Pessoa é exposto na interface pública, em nenhuma hipótese.
@@ -384,7 +402,7 @@ class ImagemEventoInline(TabularInline):
 
 
 @admin.register(Evento)
-class EventoAdmin(ModelAdmin):
+class EventoAdmin(UrlComHttpsMixin, ModelAdmin):
     """Agenda pública da Economia Solidária (feiras, encontros, formações)."""
 
     list_display = ("titulo", "data_inicio", "data_fim", "ativo")
